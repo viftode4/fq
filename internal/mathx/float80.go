@@ -86,6 +86,31 @@ func (f Float80) Float64() float64 {
 	}
 	// 63 bits: fraction
 	frac := m & 0x7FFFFFFFFFFFFFFF
+
+	switch {
+	case exp == 0x7FFF:
+		// infinity or NaN. Keep a NaN a NaN if only the low bits that
+		// binary64 can not hold are set.
+		if frac != 0 && frac>>11 == 0 {
+			frac = 1 << 11
+		}
+	case exp64 >= 0x7FF:
+		// too large for binary64
+		return math.Inf(int(1 - 2*int64(sign)))
+	case exp64 <= 0:
+		// too small for a normal binary64: zero or subnormal. The exponent
+		// of a zero or subnormal binary80 is the same as of exponent 1.
+		e := int(exp)
+		if e == 0 {
+			e = 1
+		}
+		x := new(big.Float).SetMantExp(new(big.Float).SetUint64(m), e-16383-63)
+		v, _ := x.Float64()
+		if sign != 0 {
+			v = math.Copysign(v, -1)
+		}
+		return v
+	}
 	// Sign, exponent and fraction of binary64.
 	//
 	//    1 bit:   sign
